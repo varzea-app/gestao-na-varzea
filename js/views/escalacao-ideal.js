@@ -11,7 +11,7 @@ import { SIGLAS, idModalidade, jogadoresEmCampo, posicoesProximas, posicaoNaModa
 // jogadas podem ocupá-la: laterais nas pontas da defesa, zagueiros no centro,
 // etc. Linhas com `ordenar` misturam volantes e meias; depois de escolhidos,
 // os meias vão para as pontas e os volantes para o centro.
-const ATA = ["Atacante"], MEIO = ["Volante", "Meia"], ZAG = ["Zagueiro"], LAT = ["Lateral"], GOL = ["Goleiro"], SEG = ["Meia", "Atacante"];
+const ATA = ["Atacante"], MEIO = ["Volante", "Meia"], ZAG = ["Zagueiro"], LAT = ["Lateral"], GOL = ["Goleiro"], SEG = ["Meia", "Atacante"], MEI = ["Meia"], VOL = ["Volante"];
 const FORMATIONS_CAMPO = {
   "4-3-3": [
     { label: "Ataque", slots: [ATA, ATA, ATA] },
@@ -22,6 +22,24 @@ const FORMATIONS_CAMPO = {
   "4-4-2": [
     { label: "Ataque", slots: [ATA, ATA] },
     { label: "Meio-campo", slots: [MEIO, MEIO, MEIO, MEIO], ordenar: true },
+    { label: "Defesa", slots: [LAT, ZAG, ZAG, LAT] },
+    { label: "Goleiro", slots: [GOL] },
+  ],
+  // Variantes do 4-4-2: o meio-campo deixa de ser uma linha única e passa a
+  // ter funções definidas (volante só na vaga de volante, meia só na de meia).
+  // `espalhada` abre a linha para as pontas do campo.
+  "4-4-2 Losango": [
+    { label: "Ataque", slots: [ATA, ATA] },
+    { label: "Meia ofensivo", slots: [MEI] },
+    { label: "Meias", slots: [MEI, MEI], espalhada: true },
+    { label: "Volante", slots: [VOL] },
+    { label: "Defesa", slots: [LAT, ZAG, ZAG, LAT] },
+    { label: "Goleiro", slots: [GOL] },
+  ],
+  "4-4-2 Volantes": [
+    { label: "Ataque", slots: [ATA, ATA] },
+    { label: "Meias", slots: [MEI, MEI], espalhada: true },
+    { label: "Volantes", slots: [VOL, VOL] },
     { label: "Defesa", slots: [LAT, ZAG, ZAG, LAT] },
     { label: "Goleiro", slots: [GOL] },
   ],
@@ -518,7 +536,7 @@ export function renderEscalacaoIdeal(root, state){
         }
       }
       cursor += linha.slots.length;
-      return `<div class="pitch-line-players">${cards.join("")}</div>`;
+      return `<div class="pitch-line-players${linha.espalhada ? " espalhada" : ""}">${cards.join("")}</div>`;
     }).join("");
   })();
 

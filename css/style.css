@@ -431,6 +431,7 @@ tbody tr.clickable{cursor:pointer;}
   content:""; position:absolute; inset:14px; border:1px solid rgba(255,255,255,.25); border-radius:6px; pointer-events:none;
 }
 .pitch-line-players{display:flex; justify-content:space-evenly; gap:8px; flex-wrap:wrap; position:relative; z-index:1;}
+.pitch-line-players.espalhada{justify-content:space-between; padding:0 14%;}
 .pitch-player{text-align:center; color:#fff;}
 .pitch-player[data-slot-idx]{cursor:pointer; border-radius:8px; padding:2px; transition:background .1s ease;}
 .pitch-player[data-slot-idx]:hover{background:rgba(255,255,255,.08);}
