@@ -1,5 +1,5 @@
 import { $, $$, escapeHtml, openModal, closeModal, toast, confirmAction, fmt1, sortRows, sortableTh, wireSortableHeaders, reRenderKeepingFocus } from "../utils.js";
-import { acessoJogadorHtml, ligarAcessoJogador } from "./acesso-jogador.js";
+import { acessoJogadorHtml, ligarAcessoJogador, resumoAcessoHtml, ligarResumoAcesso } from "./acesso-jogador.js";
 import { createDoc, saveDoc, removeDoc, setPrivateDoc, getPrivateDoc } from "../db.js";
 import { mediaNotaAtleta, mediaCampo, mediaAdversario, contagemJogosPorCampo, contagemJogosPorAdversario } from "../stats.js";
 import { posicoesDaModalidade, categoriasAtleta, pluralPosicao } from "../modalidade.js";
@@ -274,6 +274,7 @@ function renderCrudView(root, opts, state){
       <div class="manchete-titulo">${escapeHtml(m.titulo)}</div>
       <div class="manchete-sub">${escapeHtml(m.sub)}</div>
     </div>`; })() : ""}
+    ${opts.resumoAcesso ? resumoAcessoHtml(state, items) : ""}
     <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; margin-bottom:16px;">
       <div class="field" style="flex:1 1 220px; max-width:320px; margin:0;">
         <label>Buscar por nome</label>
@@ -300,6 +301,7 @@ function renderCrudView(root, opts, state){
   `;
 
   wireSortableHeaders(root, sortState, () => renderCrudView(root, opts, state));
+  if (opts.resumoAcesso) ligarResumoAcesso(root, state, items, () => renderCrudView(root, opts, state));
 
   $("#input-busca", root)?.addEventListener("input", (e) => {
     searchStates[opts.collectionName] = e.target.value;
@@ -422,6 +424,7 @@ export function renderAtletas(root, state){
     },
     singular: "Atleta",
     plural: "Atletas",
+    resumoAcesso: true,
     secaoExtra: (a) => acessoJogadorHtml(state, a),
     aoAbrirForm: (a) => ligarAcessoJogador(state, a),
     columnToggle: true,

@@ -135,3 +135,103 @@ export function ligarAcessoJogador(state, atleta){
   }
   ligar();
 }
+
+
+// ============================================================================
+// Resumo no topo de Cadastros > Atletas: quem está ativo no elenco mas ainda não
+// vinculou a conta Google, com os botões para gerar/copiar/enviar o link.
+// ============================================================================
+
+function conviteValido(state, atletaId){
+  const agora = Date.now();
+  return (state.convites || []).find(c => {
+    if (c.atletaId !== atletaId || c.usado) return false;
+    const d = paraData(c.expiraEm);
+    return !!d && d.getTime() > agora;
+  }) || null;
+}
+
+function conviteVencido(state, atletaId){
+  const agora = Date.now();
+  return (state.convites || []).some(c => {
+    if (c.atletaId !== atletaId || c.usado) return false;
+    const d = paraData(c.expiraEm);
+    return !!d && d.getTime() <= agora;
+  });
+}
+
+export function resumoAcessoHtml(state, atletas){
+  if (state.acessosIndisponivel) return "";
+  const ativos = (atletas || []).filter(a => a.ativo !== false && !a.anonimizado);
+  if (!ativos.length) return "";
+  const vinculados = new Set((state.vinculos || []).map(v => v.atletaId));
+  const pendentes = ativos.filter(a => !vinculados.has(a.id));
+  const ok = ativos.length - pendentes.length;
+  const pct = Math.round((ok / ativos.length) * 100);
+  if (!pendentes.length){
+    return `<div class="acesso-resumo"><div class="acesso-resumo-topo"><strong>Acesso ao app</strong><span class="badge badge-ok">Todos vinculados</span></div>
+      <p class="field-hint" style="margin:6px 0 0;">Os ${ativos.length} atletas ativos já entram no app com a conta Google.</p></div>`;
+  }
+  const ordem = { link: 0, vencido: 1, sem: 2 };
+  const linhas = pendentes.map(a => {
+    const conv = conviteValido(state, a.id);
+    const tipo = conv ? "link" : conviteVencido(state, a.id) ? "vencido" : "sem";
+    return { a, conv, tipo };
+  }).sort((x, y) => ordem[x.tipo] - ordem[y.tipo] || (x.a.nome || "").localeCompare(y.a.nome || "", "pt-BR"));
+  const nLink = linhas.filter(l => l.tipo === "link").length;
+  const nSem = linhas.length - nLink;
+  return `<div class="acesso-resumo">
+    <div class="acesso-resumo-topo"><strong>Acesso ao app</strong><span class="acesso-resumo-num">${ok} de ${ativos.length} atletas ativos já vincularam</span></div>
+    <div class="acesso-barra"><span style="width:${pct}%;"></span></div>
+    <details ${linhas.length <= 8 ? "open" : ""}>
+      <summary>${linhas.length} ainda sem vínculo${nLink ? ` · ${nLink} com link enviado` : ""}${nSem ? ` · ${nSem} sem link` : ""}</summary>
+      <div class="acesso-resumo-lista">
+        ${linhas.map(({ a, conv, tipo }) => {
+          const exp = conv ? paraData(conv.expiraEm) : null;
+          const status = tipo === "link" ? `<span class="badge badge-off">Link enviado</span> <span class="acesso-resumo-sub">vale até ${escapeHtml(fmtData(exp))}</span>`
+            : tipo === "vencido" ? `<span class="badge badge-pending">Link expirado</span>`
+            : `<span class="acesso-resumo-sub">Sem link</span>`;
+          const botoes = tipo === "link"
+            ? `<button type="button" class="btn btn-ghost btn-sm" data-ar-copiar="${escapeHtml(a.id)}">Copiar link</button>
+               <button type="button" class="btn btn-ghost btn-sm" data-ar-whats="${escapeHtml(a.id)}">WhatsApp</button>`
+            : `<button type="button" class="btn btn-primary btn-sm" data-ar-gerar="${escapeHtml(a.id)}">${tipo === "vencido" ? "Gerar novo link" : "Gerar link"}</button>`;
+          return `<div class="acesso-resumo-linha">
+            <div class="acesso-resumo-nome"><strong>${escapeHtml(a.nome || "?")}</strong>${a.numero != null ? ` <span class="acesso-resumo-sub">#${escapeHtml(String(a.numero))}</span>` : ""}<div>${status}</div></div>
+            <div class="acesso-resumo-botoes">${botoes}</div>
+          </div>`;
+        }).join("")}
+      </div>
+    </details>
+  </div>`;
+}
+
+export function ligarResumoAcesso(root, state, atletas, redesenhar){
+  const porId = (id) => (atletas || []).find(a => a.id === id);
+  root.querySelectorAll("[data-ar-gerar]").forEach(btn => btn.addEventListener("click", async () => {
+    const a = porId(btn.dataset.arGerar); if (!a) return;
+    btn.disabled = true;
+    try{
+      const antigos = (state.convites || []).filter(c => c.atletaId === a.id).map(c => c.id);
+      const token = await criarConvite(a.id, antigos);
+      const exp = Date.now() + 7 * 86400000;
+      state.convites = [...(state.convites || []).filter(c => c.atletaId !== a.id),
+        { id: token, atletaId: a.id, usado: false, expiraEm: { toMillis: () => exp, toDate: () => new Date(exp) } }];
+      try{ await navigator.clipboard.writeText(linkDoConvite(token)); toast(`Link de ${a.nome} gerado e copiado!`, "ok"); }
+      catch(err){ toast(`Link de ${a.nome} gerado. Toque em Copiar link.`, "ok"); }
+      redesenhar();
+    }catch(err){
+      console.error(err);
+      btn.disabled = false;
+      toast("Não foi possível gerar o link: " + err.message, "err");
+    }
+  }));
+  root.querySelectorAll("[data-ar-copiar]").forEach(btn => btn.addEventListener("click", async () => {
+    const a = porId(btn.dataset.arCopiar); const c = a && conviteValido(state, a.id); if (!c) return;
+    try{ await navigator.clipboard.writeText(linkDoConvite(c.id)); toast(`Link de ${a.nome} copiado!`, "ok"); }
+    catch(err){ toast("Não foi possível copiar automaticamente.", "err"); }
+  }));
+  root.querySelectorAll("[data-ar-whats]").forEach(btn => btn.addEventListener("click", () => {
+    const a = porId(btn.dataset.arWhats); const c = a && conviteValido(state, a.id); if (!c) return;
+    window.open(`https://wa.me/?text=${encodeURIComponent(textoWhats(a, linkDoConvite(c.id)))}`, "_blank", "noopener");
+  }));
+}

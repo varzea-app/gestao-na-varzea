@@ -163,8 +163,8 @@ function iniciarFinanceiro(){
 function iniciarAcessos(){
   const falha = (err) => { state.acessosIndisponivel = !!err; };
   paraEscutaFinanceiro.push(
-    listenCollection("vinculos", "email", (items, err) => { falha(err); if (!err) state.vinculos = items; }),
-    listenCollection("convites", "atletaId", (items, err) => { falha(err); if (!err) state.convites = items; }),
+    listenCollection("vinculos", "email", (items, err) => { falha(err); if (!err) state.vinculos = items; render(); }),
+    listenCollection("convites", "atletaId", (items, err) => { falha(err); if (!err) state.convites = items; render(); }),
   );
 }
 
