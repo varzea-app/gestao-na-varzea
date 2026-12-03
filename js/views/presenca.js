@@ -1,6 +1,7 @@
 import { TEAM, hashtags, linkDoTime } from "../tenant.js";
 import { $, $$, escapeHtml, toast, formatDateLong } from "../utils.js";
 import { listenPresencas, setPresenca, removeDoc } from "../db.js";
+import { loginWithGoogle } from "../auth.js";
 import { ehJogador } from "../stats.js";
 import { temRecurso } from "../planos.js";
 import { abrirImagemConfirmados } from "./imagem-confirmados.js";
@@ -83,9 +84,14 @@ function desenhar(root, state, jogoId){
   const nomesDe = (resp) => jogadores.filter(a => respostaDe.get(a.id) === resp)
     .sort((a, b) => (ms(a.id) > ms(b.id)) - (ms(a.id) < ms(b.id))).map(a => escapeHtml(a.nome)).join(", ");
 
+  // Quem já tem conta no app só responde logado (ou a diretoria responde por ele).
+  const souEu = (a) => state.vinculo?.atletaId === a.id;
+  const exigeLogin = (a) => a.contaVinculada === true && !state.isAuthorized && !souEu(a);
   const linhas = jogadores.map(a => {
     const atual = respostaDe.get(a.id);
-    const botoes = RESPOSTAS.map(r => `
+    const botoes = exigeLogin(a)
+      ? (aberto ? `<button class="btn btn-sm btn-ghost" data-entrar="1" title="Esse jogador tem acesso ao app">🔒 Entrar para responder</button>` : "")
+      : RESPOSTAS.map(r => `
       <button class="btn btn-sm ${atual === r.key ? "btn-primary" : "btn-ghost"}" data-atleta="${a.id}" data-resp="${r.key}" ${aberto ? "" : "disabled"}>${r.icon} ${r.label}</button>`).join("");
     return `
       <div class="card card-pad" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -114,7 +120,7 @@ function desenhar(root, state, jogoId){
     </div>
 
     ${erroLeitura ? `<div class="card card-pad" style="margin-bottom:12px;">Não foi possível carregar as confirmações agora. Tente novamente mais tarde.</div>` : ""}
-    ${aberto ? `<p style="font-size:13px; color:var(--ink-soft); margin:0 0 12px;">Ache seu nome e toque em uma opção. Você pode mudar de ideia quando quiser.</p>`
+    ${aberto ? `<p style="font-size:13px; color:var(--ink-soft); margin:0 0 12px;">Ache seu nome e toque em uma opção. Você pode mudar de ideia quando quiser.${jogadores.some(exigeLogin) ? " Quem tem 🔒 já usa o app: entre com a sua conta Google para responder." : ""}</p>`
       : `<p style="font-size:13px; color:var(--ink-soft); margin:0 0 12px;">Esse jogo já foi realizado — as confirmações estão fechadas.</p>`}
 
     <div class="kpi-grid">${chip("Vou", cont.vou)}${chip("Talvez", cont.talvez)}${chip("Não vou", cont.nao)}${chip("Sem resposta", cont.sem)}</div>
@@ -146,6 +152,11 @@ function desenhar(root, state, jogoId){
       toast(err.code === "plano-vencido" ? "As confirmações deste time estão pausadas. Avise o responsável pelo time." : "Não foi possível salvar sua resposta. Tente de novo.", "err");
       btn.disabled = false;
     }
+  }));
+
+  $$("[data-entrar]", root).forEach(b => b.addEventListener("click", async () => {
+    try{ await loginWithGoogle(); }
+    catch(err){ if (err?.code !== "auth/popup-closed-by-user") toast("Não foi possível entrar agora.", "err"); }
   }));
 
   // Só quem está logado na equipe pode apagar a resposta de um jogador.

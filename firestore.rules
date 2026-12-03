@@ -223,7 +223,14 @@ service cloud.firestore {
                   || (request.resource.data.posicao is string && request.resource.data.posicao.size() <= 30))
               && (!('numero' in request.resource.data)
                   || request.resource.data.numero == null
-                  || request.resource.data.numero is number));
+                  || request.resource.data.numero is number))
+          // O jogador, logo depois de usar o link, marca o próprio cadastro
+          // como "conta vinculada".
+          || (ativo(t)
+              && temVinculo(t)
+              && get(caminhoVinculo(t)).data.atletaId == id
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['contaVinculada'])
+              && request.resource.data.contaVinculada == true);
       }
       match /jogos/{id} {
         allow get: if true;
@@ -316,7 +323,11 @@ service cloud.firestore {
           && id == request.resource.data.jogoId + '_' + request.resource.data.atletaId
           // Só para jogo e atleta que existem no time (evita lixo no banco).
           && exists(/databases/$(database)/documents/times/$(t)/jogos/$(request.resource.data.jogoId))
-          && exists(/databases/$(database)/documents/times/$(t)/atletas/$(request.resource.data.atletaId));
+          && exists(/databases/$(database)/documents/times/$(t)/atletas/$(request.resource.data.atletaId))
+          // Atleta com conta vinculada: só ele (logado) ou a equipe responde.
+          && (get(/databases/$(database)/documents/times/$(t)/atletas/$(request.resource.data.atletaId)).data.get('contaVinculada', false) != true
+              || souAtleta(t, request.resource.data.atletaId)
+              || podeEscrever(t));
         allow delete: if podeEscrever(t);
       }
     }

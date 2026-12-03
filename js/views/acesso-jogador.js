@@ -126,7 +126,7 @@ export function ligarAcessoJogador(state, atleta){
     $("#ac-desvincular")?.addEventListener("click", async () => {
       if (!(await confirmAction(`Desvincular a conta ${loc.vinc?.email || ""} de ${atleta.nome}? Ela perde o acesso na hora. Depois você pode gerar um link novo.`, { confirmLabel: "Desvincular", title: "Desvincular conta" }))) return;
       try{
-        await desvincularJogador(loc.vinc.id, tokensAtuais());
+        await desvincularJogador(loc.vinc.id, tokensAtuais(), atleta.id);
         loc.vinc = null; loc.convs = [];
         redesenhar();
         toast("Conta desvinculada.", "ok");

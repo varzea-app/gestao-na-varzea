@@ -1,5 +1,5 @@
 import { watchAuth, loginWithGoogle, logout, ehSuperAdmin } from "./auth.js";
-import { listenCollection, listenDoc, lerDocumento, migrarObservacoesPrivadas } from "./db.js";
+import { listenCollection, listenDoc, lerDocumento, migrarObservacoesPrivadas, sincronizarContasVinculadas } from "./db.js";
 import { $, $$, toast, getTheme, toggleTheme, escapeHtml, formatDate, dataISOLocal, todayISO } from "./utils.js";
 import { TEAM, resolverTeamId, carregarTime, aplicarMarca, observarTime, usuarioEhDaEquipe } from "./tenant.js";
 import { PLANOS, RECURSO_DA_ROTA, NOMES_RECURSOS, temRecurso, planoMinimo, planoVigente, diasRestantes } from "./planos.js";
@@ -132,6 +132,14 @@ function faixaFalhaLeitura(){
 
 // Observações antigas do atleta, que ficavam no cadastro público: quem é da
 // equipe move para a área privada (uma vez, ao abrir o app).
+// Marca "conta vinculada" no cadastro dos atletas, quando a equipe já leu
+// atletas e vínculos.
+let vinculosLidos = false;
+function talvezSincronizarContas(){
+  if (!state.isAuthorized || !vinculosLidos || !state.loaded?.atletas) return;
+  sincronizarContasVinculadas(state.atletas, state.vinculos);
+}
+
 function talvezMigrarObservacoes(){
   if (!state.isAuthorized || !(state.atletas || []).some(a => "observacoes" in a)) return;
   migrarObservacoesPrivadas(state.atletas);
@@ -140,7 +148,7 @@ function talvezMigrarObservacoes(){
 function startListeners(){
   listenCollection("adversarios", "nome", (items, err) => receber("adversarios", "adversarios", err, () => { state.adversarios = items; }));
   listenCollection("campos", "nome", (items, err) => receber("campos", "campos", err, () => { state.campos = items; }));
-  listenCollection("atletas", "nome", (items, err) => receber("atletas", "atletas", err, () => { state.atletas = items; talvezMigrarObservacoes(); }));
+  listenCollection("atletas", "nome", (items, err) => receber("atletas", "atletas", err, () => { state.atletas = items; talvezMigrarObservacoes(); talvezSincronizarContas(); }));
   listenCollection("jogos", "data", (items, err) => receber("jogos", "jogos", err, () => { state.jogos = items; }));
   // Financeiro e configurações só a equipe pode ler (regras do Firestore).
   // Visitante nem tenta: senão levaria "permissão negada" e veria o aviso de falha.
@@ -170,7 +178,11 @@ function iniciarFinanceiro(){
 function iniciarAcessos(){
   const falha = (err) => { state.acessosIndisponivel = !!err; };
   paraEscutaFinanceiro.push(
-    listenCollection("vinculos", "email", (items, err) => { falha(err); if (!err) state.vinculos = items; render(); }),
+    listenCollection("vinculos", "email", (items, err) => {
+      falha(err);
+      if (!err){ state.vinculos = items; vinculosLidos = true; talvezSincronizarContas(); }
+      render();
+    }),
     listenCollection("convites", "atletaId", (items, err) => { falha(err); if (!err) state.convites = items; render(); }),
   );
 }

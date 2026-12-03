@@ -270,12 +270,29 @@ export async function cancelarConvites(tokens){
 }
 
 // A equipe tira o acesso: apaga o vínculo (e os convites) do atleta.
-export async function desvincularJogador(uid, tokens = []){
+export async function desvincularJogador(uid, tokens = [], atletaId = null){
   exigirPlanoVigente();
   const lote = writeBatch(db);
   lote.delete(docRef("vinculos", uid));
   tokens.forEach(t => lote.delete(docRef("convites", t)));
+  if (atletaId) lote.update(docRef("atletas", atletaId), { contaVinculada: deleteField() });
   await lote.commit();
+}
+
+// Marca no cadastro público quem tem conta vinculada (a presença desses
+// atletas só pode ser respondida pelo próprio jogador logado ou pela equipe).
+// A equipe acerta a marca ao abrir o app (vínculos antigos, desvínculos).
+let contasSincronizadas = false;
+export async function sincronizarContasVinculadas(atletas, vinculos){
+  if (contasSincronizadas) return;
+  contasSincronizadas = true;
+  const ligados = new Set((vinculos || []).map(v => v.atletaId));
+  for (const a of atletas || []){
+    const tem = a.contaVinculada === true;
+    if (ligados.has(a.id) === tem) continue;
+    try{ await updateDoc(docRef("atletas", a.id), { contaVinculada: ligados.has(a.id) ? true : deleteField() }); }
+    catch(err){ console.error("sincronizar conta vinculada", a.id, err); }
+  }
 }
 
 // O jogador usa o link: cria o vínculo e marca o convite como usado (na mesma gravação).
@@ -289,6 +306,9 @@ export async function vincularConvite(token, atletaId){
   });
   lote.update(docRef("convites", token), { usado: true, usadoEm: serverTimestamp(), usadoPor: u.uid });
   await lote.commit();
+  // Marca separada: se falhar, a equipe acerta depois (sincronizarContasVinculadas).
+  try{ await updateDoc(docRef("atletas", atletaId), { contaVinculada: true }); }
+  catch(err){ console.warn("marca de conta vinculada", err); }
 }
 
 // Respostas de presença de UM atleta (a tela do jogador só mostra as dele).
