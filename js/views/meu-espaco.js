@@ -2,8 +2,11 @@ import { TEAM } from "../tenant.js";
 import { $, $$, escapeHtml, toast, formatDate, formatDateLong, todayISO } from "../utils.js";
 import {
   saveDoc, setPrivateDoc, getPrivateDoc, lerDocumento, setPresenca, salvarAniversario,
-  listenPresencasDoAtleta, listenFinanceiroDoAtleta,
+  listenPresencasDoAtleta, listenFinanceiroDoAtleta, votarCraque,
 } from "../db.js";
+import { votacaoAberta, fimVotacao, apuracao, craquesDoJogo, candidatosCraque, votosDoJogo } from "../craque.js";
+import { calcularConquistas } from "../conquistas.js";
+import { anoPadraoRetrospectiva } from "./retrospectiva.js";
 import { categoriasAtleta } from "../modalidade.js";
 import { temRecurso } from "../planos.js";
 import { extratoJogadorDados, mesLabel, fmtBRL, linhaPix } from "./financeiro.js";
@@ -73,6 +76,8 @@ export function renderMeuEspaco(root, state){
   }
   $("#me-nome").textContent = atleta.nome;
   atualizarDesempenho();
+  atualizarCraque();
+  atualizarConquistas();
   atualizarPresencas();
   atualizarFinanceiro();
 }
@@ -100,6 +105,17 @@ function esqueleto(atleta){
     <section class="card card-pad" style="margin-bottom:16px;">
       <h2 class="card-title">Meu desempenho</h2>
       <div id="me-desempenho"></div>
+    </section>
+
+    <section class="card card-pad" style="margin-bottom:16px;">
+      <h2 class="card-title">⭐ Craque da partida</h2>
+      <div class="card-sub">Depois de cada jogo, quem tem conta no app vota no craque. A votação fica aberta até o fim do 3º dia depois do jogo e o resultado sai quando ela fecha.</div>
+      <div id="me-craque"></div>
+    </section>
+
+    <section class="card card-pad" style="margin-bottom:16px;">
+      <h2 class="card-title">🏅 Minhas conquistas</h2>
+      <div id="me-conquistas"></div>
     </section>
 
     <section class="card card-pad" style="margin-bottom:16px;">
@@ -297,10 +313,114 @@ function atualizarDesempenho(){
     </div>
     <div class="card-sub" style="margin-bottom:4px;">Últimas ${ultimas.length || 5} partidas em que você esteve</div>
     ${linhas || `<p class="field-hint">Você ainda não tem partidas registradas.</p>`}
-    ${temRecurso("extrato") ? `<div style="margin-top:12px;"><button type="button" class="btn btn-ghost btn-sm" id="me-ver-extrato">Ver meu extrato completo de ${new Date().getFullYear()}</button></div>` : ""}`;
+    <div style="margin-top:12px; display:flex; gap:8px; flex-wrap:wrap;">
+      <a class="btn btn-primary btn-sm" href="#retrospectiva/${escapeHtml(atletaId)}">✨ Minha retrospectiva ${anoPadraoRetrospectiva(state.jogos)}</a>
+      ${temRecurso("extrato") ? `<button type="button" class="btn btn-ghost btn-sm" id="me-ver-extrato">Ver meu extrato completo de ${new Date().getFullYear()}</button>` : ""}
+    </div>`;
   // Abre o extrato do próprio jogador, já com o ano atual selecionado (se houver jogos nele).
   $("#me-ver-extrato", box)?.addEventListener("click", () => {
     definirAnoExtrato(String(new Date().getFullYear()));
     location.hash = `#extrato/${atletaId}`;
+  });
+}
+
+// ----------------------------------------------------------------------------
+// Craque da partida: votação dos jogos com votação aberta e o último resultado.
+// ----------------------------------------------------------------------------
+
+const ddmm = (d) => d ? d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }) : "";
+
+function atualizarCraque(){
+  const box = $("#me-craque");
+  if (!box || !ctx) return;
+  const { state, atletaId } = ctx;
+  if (state.votosCraqueErro){
+    box.innerHTML = `<p class="field-hint">A votação ainda não está disponível. Avise a diretoria do time.</p>`;
+    return;
+  }
+  const votos = state.votosCraque || [];
+  const nomeAdv = (j) => state.adversarios.find(a => a.id === j.adversarioId)?.nome || "Adversário";
+  const nomeAtl = (id) => state.atletas.find(a => a.id === id)?.nome || "?";
+  const realizados = jogosRealizados(state.jogos).sort((a, b) => (b.data || "").localeCompare(a.data || ""));
+  const abertos = realizados.filter(j => votacaoAberta(j)).slice(0, 3);
+  const meuVoto = (j) => votos.find(v => v.jogoId === j.id && v.eleitorAtletaId === atletaId);
+
+  const blocosAbertos = abertos.map(j => {
+    const cand = candidatosCraque(j, state.atletas, atletaId);
+    const voto = meuVoto(j);
+    const qtd = votosDoJogo(j, votos).length;
+    const fim = new Date(fimVotacao(j).getTime() - 60000);
+    return `<div class="craque-jogo">
+      <div class="craque-topo"><strong>vs ${escapeHtml(nomeAdv(j))}</strong> <span class="me-jogo-sub">${escapeHtml(formatDate(j.data))} · vota até ${ddmm(fim)} · ${qtd} voto${qtd === 1 ? "" : "s"}</span></div>
+      ${cand.length ? `<div class="craque-opcoes">${cand.map(a => `<button type="button" class="btn btn-sm ${voto?.atletaId === a.id ? "btn-primary" : "btn-ghost"}" data-craque-jogo="${escapeHtml(j.id)}" data-craque-atleta="${escapeHtml(a.id)}">${voto?.atletaId === a.id ? "⭐ " : ""}${escapeHtml(a.nome)}</button>`).join("")}</div>
+        <div class="field-hint" style="margin-top:6px;">${voto ? `Seu voto: <strong>${escapeHtml(nomeAtl(voto.atletaId))}</strong>. Você pode trocar até a votação fechar.` : "Toque em quem foi o craque. Não dá para votar em você mesmo."}</div>`
+        : `<p class="field-hint">A escalação desse jogo ainda não foi lançada no app.</p>`}
+    </div>`;
+  }).join("");
+
+  // Último jogo com votação encerrada e com votos.
+  const fechado = realizados.find(j => !votacaoAberta(j) && apuracao(j, votos).length);
+  let blocoResultado = "";
+  if (fechado){
+    const craques = craquesDoJogo(fechado, votos) || [];
+    const n = apuracao(fechado, votos)[0].n;
+    const eu = craques.includes(atletaId);
+    blocoResultado = `<div class="craque-resultado${eu ? " craque-eu" : ""}">
+      <div class="me-jogo-sub">Último craque · vs ${escapeHtml(nomeAdv(fechado))} em ${escapeHtml(formatDate(fechado.data))}</div>
+      <div class="craque-nome">⭐ ${escapeHtml(craques.map(nomeAtl).join(" e "))} <span class="me-jogo-sub">(${n} voto${n === 1 ? "" : "s"})</span></div>
+      ${eu ? `<div style="font-weight:600; margin-top:4px;">É você! Parabéns, craque! 🎉</div>` : ""}
+    </div>`;
+  }
+  box.innerHTML = (blocosAbertos || `<p class="field-hint">Nenhuma votação aberta agora. A próxima abre quando a diretoria lançar o resultado do jogo.</p>`) + blocoResultado;
+
+  $$("[data-craque-atleta]", box).forEach(b => b.addEventListener("click", async () => {
+    const jogoId = b.dataset.craqueJogo, alvo = b.dataset.craqueAtleta;
+    $$(`[data-craque-jogo="${jogoId}"]`, box).forEach(x => { x.disabled = true; });
+    try{
+      await votarCraque(jogoId, alvo, atletaId);
+      toast(`Voto registrado: ${nomeAtl(alvo)}`, "ok");
+    }catch(err){
+      console.error(err);
+      toast("Não foi possível registrar o voto. A votação pode ter fechado.", "err");
+      $$(`[data-craque-jogo="${jogoId}"]`, box).forEach(x => { x.disabled = false; });
+    }
+  }));
+}
+
+// ----------------------------------------------------------------------------
+// Conquistas: medalhas da carreira, com aviso das novas desde a última visita.
+// ----------------------------------------------------------------------------
+
+function chaveVistas(atletaId){ return `conquistas_vistas_${TEAM.id}_${atletaId}`; }
+
+function atualizarConquistas(){
+  const box = $("#me-conquistas");
+  if (!box || !ctx) return;
+  const { state, atletaId } = ctx;
+  const { lista, total } = calcularConquistas(atletaId, state.jogos, state.votosCraque || []);
+  const ok = lista.filter(c => c.ok).map(c => c.id);
+  let vistas = null;
+  try{ vistas = JSON.parse(localStorage.getItem(chaveVistas(atletaId)) || "null"); }catch(err){ vistas = null; }
+  const novas = vistas ? lista.filter(c => c.ok && !vistas.includes(c.id)) : [];
+  const primeiraVez = !vistas && total > 0;
+  const fmtValor = (c) => c.campo === "melhorNota" ? (c.valor ? String(Math.round(c.valor * 10) / 10).replace(".", ",") : "0") : String(Math.min(c.valor, c.meta));
+
+  box.innerHTML = `
+    ${novas.length || primeiraVez ? `<div class="conq-aviso">
+      <div><strong>${primeiraVez ? `🎉 Você já tem ${total} conquista${total === 1 ? "" : "s"}!` : `🎉 Nova${novas.length === 1 ? "" : "s"} conquista${novas.length === 1 ? "" : "s"}: ${escapeHtml(novas.map(c => `${c.emoji} ${c.nome}`).join(", "))}`}</strong></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="conq-ok">Legal!</button>
+    </div>` : ""}
+    <div class="card-sub">${total} de ${lista.length} desbloqueadas</div>
+    <div class="conq-grid">${lista.map(c => `
+      <div class="conq${c.ok ? " conq-ok" : ""}${novas.some(x => x.id === c.id) ? " conq-nova" : ""}" title="${escapeHtml(c.desc)}">
+        <div class="conq-emoji">${c.emoji}</div>
+        <div class="conq-nome">${escapeHtml(c.nome)}</div>
+        <div class="conq-desc">${escapeHtml(c.desc)}</div>
+        ${c.ok ? "" : `<div class="conq-prog"><span style="width:${Math.max(0, Math.min(100, Math.round(((c.valor || 0) / c.meta) * 100)))}%;"></span></div><div class="conq-desc">${fmtValor(c)} / ${c.meta}</div>`}
+      </div>`).join("")}
+    </div>`;
+  $("#conq-ok", box)?.addEventListener("click", () => {
+    try{ localStorage.setItem(chaveVistas(atletaId), JSON.stringify(ok)); }catch(err){ /* ok */ }
+    atualizarConquistas();
   });
 }

@@ -1,6 +1,7 @@
 import { watchAuth, loginWithGoogle, logout, ehSuperAdmin } from "./auth.js";
-import { listenCollection, listenDoc, lerDocumento, migrarObservacoesPrivadas, sincronizarContasVinculadas, sincronizarAniversarios } from "./db.js";
+import { listenCollection, listenDoc, lerDocumento, migrarObservacoesPrivadas, sincronizarContasVinculadas, sincronizarAniversarios, listenVotosCraque } from "./db.js";
 import { renderAniversarios } from "./views/aniversarios.js";
+import { renderRetrospectiva } from "./views/retrospectiva.js";
 import { $, $$, toast, getTheme, toggleTheme, escapeHtml, formatDate, dataISOLocal, todayISO } from "./utils.js";
 import { TEAM, resolverTeamId, carregarTime, aplicarMarca, observarTime, usuarioEhDaEquipe } from "./tenant.js";
 import { PLANOS, RECURSO_DA_ROTA, NOMES_RECURSOS, temRecurso, planoMinimo, planoVigente, diasRestantes } from "./planos.js";
@@ -40,6 +41,7 @@ const state = {
   isAuthorized: false,   // logado E da equipe do time aberto (ou dono da plataforma)
   isJogador: false,      // logado com a conta ligada a um atleta (link individual)
   vinculo: null,         // { id: uid, atletaId, email } do jogador logado
+  votosCraque: [], votosCraqueErro: false, // craque da partida (equipe e jogadores com conta)
   vinculos: [], convites: [], acessosIndisponivel: false, // só a equipe lê (acesso dos jogadores)
   usuario: null,
   ehSuper: false,
@@ -321,7 +323,7 @@ function parseHash(){
 function atualizarMenu(route){
   // Hubs: o botão do menu fica ativo em qualquer subtela do hub.
   const CADASTROS_SUBROTAS = new Set(["atletas", "adversarios", "campos", "jogos", "importar"]);
-  const RELATORIOS_SUBROTAS = new Set(["ranking", "escalacao-ideal", "historico", "extrato", "retrospecto", "evolucao", "premiacoes"]);
+  const RELATORIOS_SUBROTAS = new Set(["ranking", "escalacao-ideal", "historico", "extrato", "retrospecto", "evolucao", "premiacoes", "retrospectiva"]);
   const ativa = CADASTROS_SUBROTAS.has(route) ? "cadastros" : RELATORIOS_SUBROTAS.has(route) ? "relatorios" : route;
   $$(".nav-link[data-route]").forEach(a => a.classList.toggle("active", a.dataset.route === ativa));
 
@@ -422,6 +424,22 @@ function render(){
   // (mesmo em time com telas restritas à equipe).
   if (route === "convite"){
     renderConvite(root, state, subId, { entrar: doLogin, aposVincular: carregarVinculo, authPronto });
+    return;
+  }
+  // Retrospectiva do jogador: equipe e jogadores com conta vinculada.
+  if (route === "retrospectiva"){
+    if (!authPronto){ root.innerHTML = `<div class="loader">Carregando…</div>`; return; }
+    if (!state.isJogador && !state.isAuthorized){
+      root.innerHTML = `<div class="card restricted-card">
+        <img src="${TEAM.escudo}" alt="${TEAM.nomeHtml}">
+        <h2>Retrospectiva</h2>
+        <p>Esta área é de quem tem acesso ao app do time. Se você é jogador, abra o link individual que o administrador te enviou.</p>
+        ${state.usuario ? "" : `<button id="btn-login-retro" class="btn-google">${GOOGLE_SVG} Entrar com Google</button>`}
+      </div>`;
+      $("#btn-login-retro", root)?.addEventListener("click", doLogin);
+      return;
+    }
+    renderRetrospectiva(root, state, subId);
     return;
   }
   // Aniversários: equipe e jogadores com conta vinculada.
@@ -652,6 +670,7 @@ async function iniciar(){
     state.ehSuper = !!user && ehSuperAdmin(user.email);
     state.isAuthorized = modo === "time" ? membro : false;
     talvezMigrarObservacoes();
+    atualizarEscutaVotos();
     if (completo){
       if (state.isAuthorized) iniciarFinanceiro();
       else { pararFinanceiro(); state.financeiro = []; state.configFinanceiro = null; state.loaded.financeiro = true; state.loaded.configFinanceiro = true; }
@@ -662,6 +681,20 @@ async function iniciar(){
     // Dirigente (não o dono da plataforma): pede o aceite da política e dos termos.
     if (state.isAuthorized && !state.ehSuper) garantirAceite(user);
   });
+}
+
+// Votos do craque da partida: quem tem conta (equipe ou jogador vinculado) lê.
+let pararVotos = null;
+function atualizarEscutaVotos(){
+  const pode = modo === "time" && (state.isAuthorized || state.isJogador);
+  if (pode && !pararVotos){
+    pararVotos = listenVotosCraque((items, err) => {
+      state.votosCraque = err ? [] : items; state.votosCraqueErro = !!err;
+      render();
+    });
+  } else if (!pode && pararVotos){
+    pararVotos(); pararVotos = null; state.votosCraque = []; state.votosCraqueErro = false;
+  }
 }
 
 // Lê o vínculo da conta (jogador ligado a um atleta). Sem vínculo, devolve null.
@@ -676,6 +709,7 @@ async function carregarVinculo(){
   const u = state.usuario;
   state.vinculo = await lerVinculo(u);
   state.isJogador = !!state.vinculo;
+  atualizarEscutaVotos();
   updateAuthUI(u);
   location.hash = state.isJogador ? "#meu-espaco" : "#dashboard";
   render();

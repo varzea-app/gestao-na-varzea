@@ -8,6 +8,7 @@ import { temRecurso, RECURSO_DA_ROTA } from "../planos.js";
 // memória do time). Cada cartão traz uma frase gerada pelos dados.
 
 const ICONES = {
+  retrospectiva: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg>`,
   ranking: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10l-1 8a4 4 0 0 1-8 0L7 4z"/><path d="M5 6H3a2 2 0 0 0 0 4h1M19 6h2a2 2 0 0 1 0 4h-1"/></svg>`,
   premiacoes: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="9" r="6"/><path d="M8.5 14L7 22l5-3 5 3-1.5-8"/></svg>`,
   extrato: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/></svg>`,
@@ -88,6 +89,7 @@ export function renderRelatoriosHub(root, state){
       { route: "ranking", label: "Ranking", desc: fraseRanking },
       { route: "premiacoes", label: "Premiações", desc: fraseMes },
       { route: "extrato", label: "Extrato do jogador", desc: `A ficha de cada um dos ${jogadores.filter(a => a.ativo !== false).length} atletas ativos` },
+      ...((state.isAuthorized || state.isJogador) ? [{ route: "retrospectiva", label: "Retrospectiva do jogador", desc: "O ano de cada jogador, com conquistas e imagem para postar" }] : []),
     ]},
     { titulo: "Como o time joga", itens: [
       { route: "retrospecto", label: "Retrospecto", desc: fraseRetro },

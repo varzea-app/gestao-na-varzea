@@ -183,6 +183,22 @@ export async function salvarAniversario(atletaId, dataNascimento){
   }catch(err){ console.warn("aniversário", atletaId, err); }
 }
 
+// Craque da partida: um voto por conta em cada jogo (id = jogoId_uid).
+export async function votarCraque(jogoId, atletaId, eleitorAtletaId){
+  exigirPlanoVigente();
+  const u = auth.currentUser;
+  if (!u) throw new Error("Entre com sua conta Google primeiro.");
+  return setDoc(docRef("votosCraque", `${jogoId}_${u.uid}`), { jogoId, atletaId, eleitorAtletaId, atualizadoEm: serverTimestamp() });
+}
+
+export function listenVotosCraque(cb){
+  return onSnapshot(colRef("votosCraque"), (snap) => {
+    const items = [];
+    snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+    cb(items);
+  }, (err) => { console.error("Erro ao ouvir votosCraque:", err); cb([], err); });
+}
+
 export function listenAniversarios(cb){
   return onSnapshot(colRef("aniversarios"), (snap) => {
     const items = [];

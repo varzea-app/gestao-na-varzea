@@ -102,6 +102,15 @@ service cloud.firestore {
         && (!('dataNascimento' in d) || textoAte(d.dataNascimento, 10));
     }
 
+    // Votação do craque: jogo realizado, até 5 dias depois da data do jogo
+    // (o app fecha antes, no fim do 3º dia; a folga cobre o fuso horário).
+    function votacaoNoPrazo(j) {
+      return j.status == 'realizado'
+        && j.data is string
+        && j.data.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.time < timestamp.date(int(j.data[0:4]), int(j.data[5:7]), int(j.data[8:10])) + duration.value(5, 'd');
+    }
+
     function corValida(c) {
       return c is string && c.matches('^#[0-9a-fA-F]{6}$');
     }
@@ -286,6 +295,24 @@ service cloud.firestore {
           && request.resource.data.mes is int
           && request.resource.data.mes >= 1 && request.resource.data.mes <= 12;
         allow delete: if ativo(t) && souAtleta(t, id);
+      }
+
+      // Craque da partida: cada jogador com conta vota uma vez por jogo
+      // (id = jogoId_uid; pode trocar o voto no prazo), nunca em si mesmo.
+      match /votosCraque/{id} {
+        allow read: if isMembro(t) || temVinculo(t);
+        allow create, update: if ativo(t)
+          && temVinculo(t)
+          && request.resource.data.keys().hasOnly(['jogoId', 'atletaId', 'eleitorAtletaId', 'atualizadoEm'])
+          && textoAte(request.resource.data.jogoId, 60)
+          && textoAte(request.resource.data.atletaId, 60)
+          && id == request.resource.data.jogoId + '_' + request.auth.uid
+          && request.resource.data.atualizadoEm == request.time
+          && request.resource.data.eleitorAtletaId == get(caminhoVinculo(t)).data.atletaId
+          && request.resource.data.atletaId != request.resource.data.eleitorAtletaId
+          && exists(/databases/$(database)/documents/times/$(t)/atletas/$(request.resource.data.atletaId))
+          && votacaoNoPrazo(get(/databases/$(database)/documents/times/$(t)/jogos/$(request.resource.data.jogoId)).data);
+        allow delete: if podeEscrever(t);
       }
 
       // Vínculo conta Google → atleta. Cada conta tem no máximo um (id = uid).

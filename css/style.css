@@ -962,3 +962,40 @@ body.sem-time main#view-root{margin-left:0; padding:28px 18px 60px; max-width:76
 .aniv-hoje .aniv-dia, .aniv-hoje .aniv-num{color:var(--gold-ink);}
 .aniv-hoje-tag{font-size:12px; white-space:nowrap;}
 .aniv-vazio{font-size:12.5px; color:var(--ink-faint); font-style:italic; padding:4px 0;}
+
+/* Craque da partida (Meu espaço) */
+.craque-jogo{padding:10px 0; border-top:1px solid var(--line);}
+.craque-topo{display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; margin-bottom:8px;}
+.craque-opcoes{display:flex; flex-wrap:wrap; gap:6px;}
+.craque-resultado{margin-top:10px; padding:10px 12px; border-radius:var(--radius-sm); background:var(--off-bg);}
+.craque-eu{background:var(--pending-bg); border:2px solid var(--gold);}
+.craque-nome{font-weight:700; font-size:16px; margin-top:2px;}
+
+/* Conquistas */
+.conq-aviso{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:var(--pending-bg); border:2px solid var(--gold); border-radius:var(--radius-sm); padding:10px 12px; margin-bottom:10px;}
+.conq-grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(104px, 1fr)); gap:8px; margin-top:8px;}
+.conq{border:1px solid var(--line); border-radius:var(--radius-sm); padding:10px 6px; text-align:center; background:var(--card);}
+.conq .conq-emoji{font-size:28px; line-height:1.1; filter:grayscale(1); opacity:.35;}
+.conq-ok{border-color:var(--gold); background:var(--pending-bg);}
+.conq-ok .conq-emoji{filter:none; opacity:1;}
+.conq-nova{box-shadow:0 0 0 3px var(--gold);}
+.conq-nome{font-size:12.5px; font-weight:700; margin-top:4px;}
+.conq-desc{font-size:10.5px; color:var(--ink-faint); line-height:1.25; margin-top:2px;}
+.conq-prog{height:4px; border-radius:99px; background:var(--line); overflow:hidden; margin:6px 6px 0;}
+.conq-prog span{display:block; height:100%; background:var(--gold);}
+.conq-linha{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;}
+.conq-chip{font-size:12.5px; padding:4px 10px; border-radius:99px; background:var(--pending-bg); border:1px solid var(--gold);}
+
+/* Retrospectiva */
+.retro-hero{background:var(--pitch-dark); color:#fff; border-radius:var(--radius); padding:22px 20px; margin:0 0 14px;}
+.retro-hero-eyebrow{font-size:11px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; color:var(--gold);}
+.retro-hero-nome{font-family:var(--font-display); font-size:44px; line-height:1.05; letter-spacing:.02em; margin-top:4px;}
+.retro-hero-sub{font-size:13px; opacity:.8; margin-top:4px;}
+.retro-grid{display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:16px;}
+.retro-tile{background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px 8px; text-align:center;}
+.retro-valor{font-family:var(--font-display); font-size:34px; line-height:1;}
+.retro-rotulo{font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-soft); margin-top:4px;}
+.retro-sub{font-size:11px; color:var(--ink-faint); margin-top:2px;}
+.retro-destaque{display:flex; flex-direction:column; gap:2px; padding:9px 0; border-top:1px solid var(--line); font-size:14px;}
+.retro-destaque span{color:var(--ink-soft);}
+@media (max-width:520px){ .retro-grid{grid-template-columns:repeat(2, 1fr);} }
