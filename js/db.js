@@ -1,6 +1,6 @@
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot,
-  query, orderBy, where, serverTimestamp, setDoc, getDoc, writeBatch, Timestamp
+  query, orderBy, where, serverTimestamp, setDoc, getDoc, writeBatch, Timestamp, deleteField
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db, auth, ehSuperAdmin } from "./auth.js";
 import { TEAM } from "./tenant.js";
@@ -142,6 +142,27 @@ export async function setPrivateDoc(name, id, data){
   exigirPlanoVigente();
   return setDoc(docRef(name, id), data, { merge: true });
 }
+
+// Observações do atleta são anotações da diretoria: ficam em atletas_privado
+// (o cadastro público em "atletas" pode ser lido por qualquer pessoa).
+// Move as observações antigas, gravadas no cadastro público, para o privado.
+let observacoesMigradas = false;
+export async function migrarObservacoesPrivadas(atletas){
+  if (observacoesMigradas) return;
+  const comObs = (atletas || []).filter(a => typeof a.observacoes === "string" && "observacoes" in a);
+  observacoesMigradas = true;
+  for (const a of comObs){
+    try{
+      if (a.observacoes.trim()){
+        const priv = await getPrivateDoc("atletas_privado", a.id);
+        if (!priv.observacoes) await setDoc(docRef("atletas_privado", a.id), { observacoes: a.observacoes }, { merge: true });
+      }
+      await updateDoc(docRef("atletas", a.id), { observacoes: deleteField() });
+    }catch(err){ console.error("migrar observações", a.id, err); }
+  }
+}
+
+export const apagarCampo = () => deleteField();
 
 export async function getPrivateDoc(name, id){
   const snap = await getDoc(docRef(name, id));

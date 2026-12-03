@@ -957,10 +957,17 @@ async function gravar(root, state){
       }
     });
     jog.forEach(l => {
-      if (l.existenteId){ if (Object.keys(l.mudancas || {}).length) itens.push({ colecao: "atletas", id: l.existenteId, existente: true, dados: l.mudancas }); }
-      else itens.push({ colecao: "atletas", id: l.novoId, existente: false, dados: l.dados });
+      // Observações vão para o documento privado (anotação da diretoria).
+      const semObs = (o) => { const c = { ...(o || {}) }; delete c.observacoes; return c; };
+      const obs = l.existenteId ? (l.mudancas || {}).observacoes : l.dados.observacoes;
+      const mud = semObs(l.mudancas);
+      if (l.existenteId){ if (Object.keys(mud).length) itens.push({ colecao: "atletas", id: l.existenteId, existente: true, dados: mud }); }
+      else itens.push({ colecao: "atletas", id: l.novoId, existente: false, dados: semObs(l.dados) });
       // telefone: dado privado, em documento à parte (mesmo id do atleta). Só quem tem telefone preenchido.
-      if (l.telefone && (!l.existenteId || l.telMudou)) itens.push({ colecao: "atletas_privado", id: l.existenteId || l.novoId, mesclar: true, dados: { telefone: l.telefone } });
+      const priv = {};
+      if (l.telefone && (!l.existenteId || l.telMudou)) priv.telefone = l.telefone;
+      if (obs) priv.observacoes = obs;
+      if (Object.keys(priv).length) itens.push({ colecao: "atletas_privado", id: l.existenteId || l.novoId, mesclar: true, dados: priv });
     });
 
     // gols e participantes agrupados por partida (id da partida -> { gols, rel })

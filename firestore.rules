@@ -75,6 +75,17 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/times/$(t)/convites/$(token)).data.atletaId == atletaId;
     }
 
+    // Telas do time: se a equipe escolheu "Só a equipe", listar jogos,
+    // adversários e campos exige login da equipe ou de jogador vinculado.
+    // Abrir um documento pelo id continua livre (o link de presença usa).
+    function podeVer(t) {
+      return dadosTime(t).get('visibilidade', 'publica') != 'equipe'
+        || isMembro(t) || temVinculo(t);
+    }
+    function textoAte(v, n) {
+      return v is string && v.size() <= n;
+    }
+
     // Modalidade do time: campo, society ou futsal (ou sem o campo = campo).
     function modalidadeValida(d) {
       return !('modalidade' in d) || d.modalidade in ['campo', 'society', 'futsal'];
@@ -82,6 +93,13 @@ service cloud.firestore {
 
     function visibilidadeValida(d) {
       return !('visibilidade' in d) || d.visibilidade in ['publica', 'equipe'];
+    }
+
+    // Dados pessoais que o próprio jogador grava: textos curtos.
+    function privadoValido(d) {
+      return (!('telefone' in d) || textoAte(d.telefone, 30))
+        && (!('cpf' in d) || textoAte(d.cpf, 20))
+        && (!('dataNascimento' in d) || textoAte(d.dataNascimento, 10));
     }
 
     function corValida(c) {
@@ -125,7 +143,11 @@ service cloud.firestore {
             && modalidadeValida(request.resource.data)
             && request.resource.data.nome is string
             && request.resource.data.nome.size() > 0
-            && request.resource.data.nome.size() <= 40);
+            && request.resource.data.nome.size() <= 40
+            && (!('sigla' in request.resource.data) || textoAte(request.resource.data.sigla, 3))
+            && (!('escudo' in request.resource.data) || textoAte(request.resource.data.escudo, 150000))
+            && (!('corPrimaria' in request.resource.data) || corValida(request.resource.data.corPrimaria))
+            && (!('corDestaque' in request.resource.data) || corValida(request.resource.data.corDestaque)));
 
       // Editar: o dono da plataforma muda tudo (plano, validade). A equipe só
       // muda a identidade visual — nunca o plano nem a validade.
@@ -173,11 +195,13 @@ service cloud.firestore {
       // Dados do time com leitura pública (alimentam Dashboard, Ranking,
       // Histórico... sem exigir login). Escrita só da equipe, com plano vigente.
       match /adversarios/{id} {
-        allow read: if true;
+        allow get: if true;
+        allow list: if podeVer(t);
         allow write: if podeEscrever(t);
       }
       match /campos/{id} {
-        allow read: if true;
+        allow get: if true;
+        allow list: if podeVer(t);
         allow write: if podeEscrever(t);
       }
       match /atletas/{id} {
@@ -202,7 +226,8 @@ service cloud.firestore {
                   || request.resource.data.numero is number));
       }
       match /jogos/{id} {
-        allow read: if true;
+        allow get: if true;
+        allow list: if podeVer(t);
         allow write: if podeEscrever(t);
       }
 
@@ -212,12 +237,14 @@ service cloud.firestore {
         allow create: if podeEscrever(t)
           || (ativo(t)
               && souAtleta(t, id)
-              && request.resource.data.keys().hasOnly(['telefone', 'cpf', 'dataNascimento']));
+              && request.resource.data.keys().hasOnly(['telefone', 'cpf', 'dataNascimento'])
+              && privadoValido(request.resource.data));
         allow update: if podeEscrever(t)
           || (ativo(t)
               && souAtleta(t, id)
               && request.resource.data.diff(resource.data).affectedKeys()
-                   .hasOnly(['telefone', 'cpf', 'dataNascimento']));
+                   .hasOnly(['telefone', 'cpf', 'dataNascimento'])
+              && privadoValido(request.resource.data));
         allow delete: if podeEscrever(t);
       }
 
@@ -283,7 +310,13 @@ service cloud.firestore {
           && planoPro(t)
           && request.resource.data.keys().hasOnly(['jogoId', 'atletaId', 'resposta', 'atualizadoEm'])
           && request.resource.data.resposta in ['vou', 'talvez', 'nao']
-          && id == request.resource.data.jogoId + '_' + request.resource.data.atletaId;
+          && textoAte(request.resource.data.jogoId, 60)
+          && textoAte(request.resource.data.atletaId, 60)
+          && request.resource.data.atualizadoEm == request.time
+          && id == request.resource.data.jogoId + '_' + request.resource.data.atletaId
+          // Só para jogo e atleta que existem no time (evita lixo no banco).
+          && exists(/databases/$(database)/documents/times/$(t)/jogos/$(request.resource.data.jogoId))
+          && exists(/databases/$(database)/documents/times/$(t)/atletas/$(request.resource.data.atletaId));
         allow delete: if podeEscrever(t);
       }
     }

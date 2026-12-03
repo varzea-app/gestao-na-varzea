@@ -1,6 +1,6 @@
 import { $, $$, escapeHtml, openModal, closeModal, toast, confirmAction, fmt1, sortRows, sortableTh, wireSortableHeaders, reRenderKeepingFocus } from "../utils.js";
 import { acessoJogadorHtml, ligarAcessoJogador, resumoAcessoHtml, ligarResumoAcesso } from "./acesso-jogador.js";
-import { createDoc, saveDoc, removeDoc, setPrivateDoc, getPrivateDoc } from "../db.js";
+import { createDoc, saveDoc, removeDoc, setPrivateDoc, getPrivateDoc, apagarCampo } from "../db.js";
 import { mediaNotaAtleta, mediaCampo, mediaAdversario, contagemJogosPorCampo, contagemJogosPorAdversario } from "../stats.js";
 import { posicoesDaModalidade, categoriasAtleta, pluralPosicao } from "../modalidade.js";
 
@@ -108,6 +108,8 @@ function openCrudForm(opts, item){
     btn.disabled = true;
     try{
       if (isEdit){
+        // Campos que passaram a ser privados saem do cadastro público.
+        if (opts.privateCollectionName) opts.fields.forEach(f => { if (f.private && f.key === "observacoes") pub[f.key] = apagarCampo(); });
         await saveDoc(opts.collectionName, item.id, pub);
         if (opts.privateCollectionName) await setPrivateDoc(opts.privateCollectionName, item.id, priv);
       } else {
@@ -462,7 +464,7 @@ export function renderAtletas(root, state){
       { key: "podeVotar", label: "Direito a voto (diretor/capitão)", type: "checkbox", default: false },
       { key: "pagante", label: "Pagante (paga mensalidade)", type: "checkbox", default: false },
       { key: "pagoDesde", label: "Paga mensalidade desde (mês — opcional; vazio = desde o início)", type: "month" },
-      { key: "observacoes", label: "Observações", type: "textarea", span2: true },
+      { key: "observacoes", label: "Observações (dado privado: não fica público)", type: "textarea", span2: true, private: true },
     ],
     // "Nome completo" fica disponível no cadastro mas não
     // entra na tabela por padrão (default:false) — o usuário liga essa

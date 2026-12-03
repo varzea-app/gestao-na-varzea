@@ -112,8 +112,8 @@ function esqueleto(atleta){
           <div class="field"><label>Posição / categoria</label>
             <select name="posicao"><option value="">Selecione</option>${categoriasAtleta().map(p => `<option value="${escapeHtml(p)}" ${atleta.posicao === p ? "selected" : ""}>${escapeHtml(p)}</option>`).join("")}</select></div>
           <div class="field"><label>Número da camisa</label><input type="number" name="numero" min="0" max="999" value="${atleta.numero ?? ""}"></div>
-          <div class="field"><label>Telefone</label><input type="text" name="telefone" placeholder="(00) 00000-0000" disabled></div>
-          <div class="field"><label>CPF (opcional)</label><input type="text" name="cpf" placeholder="000.000.000-00" disabled></div>
+          <div class="field"><label>Telefone</label><input type="text" name="telefone" maxlength="30" placeholder="(00) 00000-0000" disabled></div>
+          <div class="field"><label>CPF (opcional)</label><input type="text" name="cpf" maxlength="20" placeholder="000.000.000-00" disabled></div>
           <div class="field"><label>Data de nascimento (opcional)</label><input type="date" name="dataNascimento" disabled></div>
         </div>
         <div class="form-actions"><button type="submit" class="btn btn-primary" id="me-salvar">Salvar meus dados</button></div>

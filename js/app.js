@@ -1,5 +1,5 @@
 import { watchAuth, loginWithGoogle, logout, ehSuperAdmin } from "./auth.js";
-import { listenCollection, listenDoc, lerDocumento } from "./db.js";
+import { listenCollection, listenDoc, lerDocumento, migrarObservacoesPrivadas } from "./db.js";
 import { $, $$, toast, getTheme, toggleTheme, escapeHtml, formatDate, dataISOLocal, todayISO } from "./utils.js";
 import { TEAM, resolverTeamId, carregarTime, aplicarMarca, observarTime, usuarioEhDaEquipe } from "./tenant.js";
 import { PLANOS, RECURSO_DA_ROTA, NOMES_RECURSOS, temRecurso, planoMinimo, planoVigente, diasRestantes } from "./planos.js";
@@ -130,10 +130,17 @@ function faixaFalhaLeitura(){
   return `<div class="plano-faixa plano-faixa-erro">Não foi possível atualizar os dados agora (o servidor pode estar no limite de uso do dia ou a internet caiu).${completo ? " Você está vendo a última versão salva." : ""} Tente de novo mais tarde, recarregando a página.</div>`;
 }
 
+// Observações antigas do atleta, que ficavam no cadastro público: quem é da
+// equipe move para a área privada (uma vez, ao abrir o app).
+function talvezMigrarObservacoes(){
+  if (!state.isAuthorized || !(state.atletas || []).some(a => "observacoes" in a)) return;
+  migrarObservacoesPrivadas(state.atletas);
+}
+
 function startListeners(){
   listenCollection("adversarios", "nome", (items, err) => receber("adversarios", "adversarios", err, () => { state.adversarios = items; }));
   listenCollection("campos", "nome", (items, err) => receber("campos", "campos", err, () => { state.campos = items; }));
-  listenCollection("atletas", "nome", (items, err) => receber("atletas", "atletas", err, () => { state.atletas = items; }));
+  listenCollection("atletas", "nome", (items, err) => receber("atletas", "atletas", err, () => { state.atletas = items; talvezMigrarObservacoes(); }));
   listenCollection("jogos", "data", (items, err) => receber("jogos", "jogos", err, () => { state.jogos = items; }));
   // Financeiro e configurações só a equipe pode ler (regras do Firestore).
   // Visitante nem tenta: senão levaria "permissão negada" e veria o aviso de falha.
@@ -613,6 +620,7 @@ async function iniciar(){
     state.usuario = user || null;
     state.ehSuper = !!user && ehSuperAdmin(user.email);
     state.isAuthorized = modo === "time" ? membro : false;
+    talvezMigrarObservacoes();
     if (completo){
       if (state.isAuthorized) iniciarFinanceiro();
       else { pararFinanceiro(); state.financeiro = []; state.configFinanceiro = null; state.loaded.financeiro = true; state.loaded.configFinanceiro = true; }
