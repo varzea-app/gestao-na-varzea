@@ -273,6 +273,21 @@ service cloud.firestore {
               && getAfter(caminhoVinculo(t)).data.token == token);
       }
 
+      // Aniversários: só dia e mês (copiados da data de nascimento privada).
+      // Leem a equipe e os jogadores com conta vinculada.
+      match /aniversarios/{id} {
+        allow read: if isMembro(t) || temVinculo(t);
+        allow write: if podeEscrever(t);
+        allow create, update: if ativo(t)
+          && souAtleta(t, id)
+          && request.resource.data.keys().hasOnly(['dia', 'mes'])
+          && request.resource.data.dia is int
+          && request.resource.data.dia >= 1 && request.resource.data.dia <= 31
+          && request.resource.data.mes is int
+          && request.resource.data.mes >= 1 && request.resource.data.mes <= 12;
+        allow delete: if ativo(t) && souAtleta(t, id);
+      }
+
       // Vínculo conta Google → atleta. Cada conta tem no máximo um (id = uid).
       match /vinculos/{uid} {
         allow get: if logado() && (request.auth.uid == uid || isMembro(t));

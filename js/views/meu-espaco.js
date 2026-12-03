@@ -1,7 +1,7 @@
 import { TEAM } from "../tenant.js";
 import { $, $$, escapeHtml, toast, formatDate, formatDateLong, todayISO } from "../utils.js";
 import {
-  saveDoc, setPrivateDoc, getPrivateDoc, lerDocumento, setPresenca,
+  saveDoc, setPrivateDoc, getPrivateDoc, lerDocumento, setPresenca, salvarAniversario,
   listenPresencasDoAtleta, listenFinanceiroDoAtleta,
 } from "../db.js";
 import { categoriasAtleta } from "../modalidade.js";
@@ -165,6 +165,7 @@ function ligarCadastro(atleta){
           cpf: f.cpf.value.trim(),
           dataNascimento: f.dataNascimento.value || "",
         });
+        await salvarAniversario(atleta.id, f.dataNascimento.value || "");
       }
       toast("Dados salvos.", "ok");
     }catch(err){

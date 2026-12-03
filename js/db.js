@@ -1,6 +1,6 @@
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot,
-  query, orderBy, where, serverTimestamp, setDoc, getDoc, writeBatch, Timestamp, deleteField
+  query, orderBy, where, serverTimestamp, setDoc, getDoc, getDocs, writeBatch, Timestamp, deleteField
 } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 import { db, auth, ehSuperAdmin } from "./auth.js";
 import { TEAM } from "./tenant.js";
@@ -163,6 +163,54 @@ export async function migrarObservacoesPrivadas(atletas){
 }
 
 export const apagarCampo = () => deleteField();
+
+// ----------------------------------------------------------------------------
+// Aniversários: só dia e mês (sem ano nem idade), copiados da data de
+// nascimento privada. Leem a equipe e os jogadores com conta vinculada.
+// ----------------------------------------------------------------------------
+export function diaMesDe(dataNascimento){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dataNascimento || "");
+  if (!m) return null;
+  const mes = Number(m[2]), dia = Number(m[3]);
+  return mes >= 1 && mes <= 12 && dia >= 1 && dia <= 31 ? { dia, mes } : null;
+}
+
+export async function salvarAniversario(atletaId, dataNascimento){
+  const dm = diaMesDe(dataNascimento);
+  try{
+    if (dm) await setDoc(docRef("aniversarios", atletaId), dm);
+    else await deleteDoc(docRef("aniversarios", atletaId));
+  }catch(err){ console.warn("aniversário", atletaId, err); }
+}
+
+export function listenAniversarios(cb){
+  return onSnapshot(colRef("aniversarios"), (snap) => {
+    const items = [];
+    snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+    cb(items);
+  }, (err) => { console.error("Erro ao ouvir aniversarios:", err); cb([], err); });
+}
+
+// A equipe acerta a lista a partir das datas de nascimento (uma vez por sessão).
+let aniversariosSincronizados = false;
+export async function sincronizarAniversarios(){
+  if (aniversariosSincronizados) return;
+  aniversariosSincronizados = true;
+  try{
+    const [priv, anv] = await Promise.all([getDocs(colRef("atletas_privado")), getDocs(colRef("aniversarios"))]);
+    const atual = {};
+    anv.forEach(d => { atual[d.id] = d.data(); });
+    const desejado = {};
+    priv.forEach(d => { const dm = diaMesDe(d.data().dataNascimento); if (dm) desejado[d.id] = dm; });
+    for (const [id, dm] of Object.entries(desejado)){
+      const a = atual[id];
+      if (!a || a.dia !== dm.dia || a.mes !== dm.mes) await setDoc(docRef("aniversarios", id), dm);
+    }
+    for (const id of Object.keys(atual)){
+      if (!desejado[id]) await deleteDoc(docRef("aniversarios", id));
+    }
+  }catch(err){ console.warn("sincronizar aniversários", err); }
+}
 
 export async function getPrivateDoc(name, id){
   const snap = await getDoc(docRef(name, id));

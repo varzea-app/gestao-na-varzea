@@ -1,5 +1,6 @@
 import { watchAuth, loginWithGoogle, logout, ehSuperAdmin } from "./auth.js";
-import { listenCollection, listenDoc, lerDocumento, migrarObservacoesPrivadas, sincronizarContasVinculadas } from "./db.js";
+import { listenCollection, listenDoc, lerDocumento, migrarObservacoesPrivadas, sincronizarContasVinculadas, sincronizarAniversarios } from "./db.js";
+import { renderAniversarios } from "./views/aniversarios.js";
 import { $, $$, toast, getTheme, toggleTheme, escapeHtml, formatDate, dataISOLocal, todayISO } from "./utils.js";
 import { TEAM, resolverTeamId, carregarTime, aplicarMarca, observarTime, usuarioEhDaEquipe } from "./tenant.js";
 import { PLANOS, RECURSO_DA_ROTA, NOMES_RECURSOS, temRecurso, planoMinimo, planoVigente, diasRestantes } from "./planos.js";
@@ -141,6 +142,7 @@ function talvezSincronizarContas(){
 }
 
 function talvezMigrarObservacoes(){
+  if (state.isAuthorized) sincronizarAniversarios();
   if (!state.isAuthorized || !(state.atletas || []).some(a => "observacoes" in a)) return;
   migrarObservacoesPrivadas(state.atletas);
 }
@@ -332,6 +334,7 @@ function atualizarMenu(route){
 function atualizarVisibilidadeMenu(){
   const autorizado = state.isAuthorized;
   $$(".nav-jogador-only").forEach(el => { el.style.display = state.isJogador ? "" : "none"; });
+  $$(".nav-conta-only").forEach(el => { el.style.display = (state.isJogador || autorizado) ? "" : "none"; });
   $$(".nav-protected-only").forEach(el => {
     const semPlano = el.dataset.semPlano === "1";
     el.style.display = autorizado && !semPlano ? "" : "none";
@@ -342,7 +345,7 @@ function atualizarVisibilidadeMenu(){
 // Barra de baixo do celular: no máximo 5 botões. Quando há mais itens visíveis,
 // os 4 mais usados ficam na barra e o resto vai para o botão "Mais". No
 // computador (menu lateral) isso não tem efeito.
-const PRIORIDADE_MOBILE = ["meu-espaco", "dashboard", "relatorios", "cadastros", "financeiro", "avaliacao", "configuracoes", "admin"];
+const PRIORIDADE_MOBILE = ["meu-espaco", "dashboard", "relatorios", "cadastros", "financeiro", "avaliacao", "aniversarios", "configuracoes", "admin"];
 // "Modo jogo" fica sempre dentro do "Mais" no celular (não ocupa lugar na barra).
 const SEMPRE_NO_MAIS = "modojogo";
 const MAX_BARRA_MOBILE = 5;
@@ -419,6 +422,22 @@ function render(){
   // (mesmo em time com telas restritas à equipe).
   if (route === "convite"){
     renderConvite(root, state, subId, { entrar: doLogin, aposVincular: carregarVinculo, authPronto });
+    return;
+  }
+  // Aniversários: equipe e jogadores com conta vinculada.
+  if (route === "aniversarios"){
+    if (!authPronto){ root.innerHTML = `<div class="loader">Carregando…</div>`; return; }
+    if (!state.isJogador && !state.isAuthorized){
+      root.innerHTML = `<div class="card restricted-card">
+        <img src="${TEAM.escudo}" alt="${TEAM.nomeHtml}">
+        <h2>Aniversários</h2>
+        <p>Esta área é de quem tem acesso ao app do time. Se você é jogador, abra o link individual que o administrador te enviou.</p>
+        ${state.usuario ? "" : `<button id="btn-login-aniv" class="btn-google">${GOOGLE_SVG} Entrar com Google</button>`}
+      </div>`;
+      $("#btn-login-aniv", root)?.addEventListener("click", doLogin);
+      return;
+    }
+    renderAniversarios(root, state);
     return;
   }
   if (route === "meu-espaco"){

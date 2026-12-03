@@ -1,6 +1,6 @@
 import { $, $$, escapeHtml, openModal, closeModal, toast, confirmAction, fmt1, sortRows, sortableTh, wireSortableHeaders, reRenderKeepingFocus } from "../utils.js";
 import { acessoJogadorHtml, ligarAcessoJogador, resumoAcessoHtml, ligarResumoAcesso } from "./acesso-jogador.js";
-import { createDoc, saveDoc, removeDoc, setPrivateDoc, getPrivateDoc, apagarCampo } from "../db.js";
+import { createDoc, saveDoc, removeDoc, setPrivateDoc, getPrivateDoc, apagarCampo, salvarAniversario } from "../db.js";
 import { mediaNotaAtleta, mediaCampo, mediaAdversario, contagemJogosPorCampo, contagemJogosPorAdversario } from "../stats.js";
 import { posicoesDaModalidade, categoriasAtleta, pluralPosicao } from "../modalidade.js";
 
@@ -112,9 +112,11 @@ function openCrudForm(opts, item){
         if (opts.privateCollectionName) opts.fields.forEach(f => { if (f.private && f.key === "observacoes") pub[f.key] = apagarCampo(); });
         await saveDoc(opts.collectionName, item.id, pub);
         if (opts.privateCollectionName) await setPrivateDoc(opts.privateCollectionName, item.id, priv);
+        if (opts.aposSalvar) await opts.aposSalvar(item.id, data);
       } else {
         const ref = await createDoc(opts.collectionName, pub);
         if (opts.privateCollectionName) await setPrivateDoc(opts.privateCollectionName, ref.id, priv);
+        if (opts.aposSalvar) await opts.aposSalvar(ref.id, data);
       }
       toast(`${opts.singular} salvo.`, "ok");
       closeModal();
@@ -145,6 +147,7 @@ function openCrudForm(opts, item){
       try{
         await removeDoc(opts.collectionName, item.id);
         if (opts.privateCollectionName) await removeDoc(opts.privateCollectionName, item.id);
+        if (opts.aposSalvar) await opts.aposSalvar(item.id, {});
         toast(`${opts.singular} excluído.`, "ok");
         closeModal();
       }catch(err){
@@ -423,7 +426,9 @@ export function renderAtletas(root, state){
         anonimizado: true,
       });
       await removeDoc("atletas_privado", a.id);
+      await salvarAniversario(a.id, "");
     },
+    aposSalvar: (id, data) => salvarAniversario(id, data.dataNascimento),
     singular: "Atleta",
     plural: "Atletas",
     resumoAcesso: true,
